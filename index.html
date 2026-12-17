@@ -1,0 +1,934 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FIFA 男子世界ランキング 3D地球儀 (2026年11月25日更新)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/d3@7"></script>
+  <script src="https://cdn.jsdelivr.net/npm/topojson-client@3"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+JP:wght@400;500;700;800&display=swap" rel="stylesheet" />
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      font-family: 'Inter', 'Noto Sans JP', sans-serif;
+      background: radial-gradient(circle at 65% 45%, #071936 0%, #030b1a 60%, #01040a 100%);
+      color: #f8fafc;
+      margin: 0;
+      overflow-x: hidden;
+    }
+    /* カスタムスクロールバー */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: rgba(15, 23, 42, 0.4);
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.35);
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(148, 163, 184, 0.55);
+    }
+    #globeCanvas {
+      cursor: grab;
+      touch-action: none;
+    }
+    #globeCanvas:active {
+      cursor: grabbing;
+    }
+    .glass-panel {
+      background: rgba(10, 18, 36, 0.82);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(148, 163, 184, 0.18);
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col lg:flex-row lg:h-screen lg:overflow-hidden">
+
+  <!-- 左サイドバー：FIFA上位10か国ランキング & 凡例 -->
+  <aside class="w-full lg:w-[370px] xl:w-[400px] shrink-0 glass-panel border-b lg:border-b-0 lg:border-r border-slate-700/60 flex flex-col z-20 lg:h-full">
+    <!-- ヘッダー -->
+    <div class="p-4 sm:p-5 border-b border-slate-700/60 bg-slate-900/50">
+      <div class="flex items-center justify-between gap-2 mb-1.5">
+        <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold tracking-wider uppercase bg-red-600/20 text-red-400 border border-red-500/30">
+          <span class="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse"></span>
+          FIFA WORLD RANKING
+        </span>
+        <span class="text-[11px] text-slate-400 font-medium">2026年11月25日更新</span>
+      </div>
+      <h1 class="text-lg sm:text-xl font-extrabold tracking-tight text-white">
+        FIFA 男子世界ランキング TOP 10
+      </h1>
+      <p class="text-xs text-slate-400 mt-1">
+        国をクリックすると地球儀がその国へ回転します
+      </p>
+    </div>
+
+    <!-- TOP 10 リスト -->
+    <div id="top10List" class="flex-1 overflow-y-auto p-3 space-y-1.5 max-h-[340px] lg:max-h-none">
+      <!-- JavaScriptで動的生成 -->
+    </div>
+
+    <!-- 配色凡例 & 操作ガイド -->
+    <div class="p-4 border-t border-slate-700/60 bg-slate-950/60 space-y-3">
+      <div class="text-xs font-bold text-slate-300 tracking-wide">地球儀の配色ルール</div>
+      <div class="grid grid-cols-1 gap-2 text-xs">
+        <div class="flex items-center justify-between">
+          <div class="flex items-center gap-2">
+            <span class="w-4 h-4 rounded bg-red-600 border border-red-400/50 inline-block shadow-sm"></span>
+            <span class="text-slate-200 font-medium">1位 〜 10位（上位10か国）</span>
+          </div>
+          <span class="text-red-400 font-semibold">赤</span>
+        </div>
+        <div class="flex items-center justify-between">
+          <div class="flex items-center gap-2">
+            <span class="w-4 h-4 rounded inline-block border border-slate-500/50" style="background: linear-gradient(90deg, #374151 0%, #9ca3af 100%);"></span>
+            <span class="text-slate-200 font-medium">11位 〜 50位</span>
+          </div>
+          <span class="text-slate-400">順位別グレー濃淡</span>
+        </div>
+        <div class="flex items-center justify-between">
+          <div class="flex items-center gap-2">
+            <span class="w-4 h-4 rounded bg-gray-200 border border-gray-400/50 inline-block"></span>
+            <span class="text-slate-200 font-medium">51位以下 / 圏外</span>
+          </div>
+          <span class="text-slate-400">薄い灰色</span>
+        </div>
+        <div class="flex items-center justify-between">
+          <div class="flex items-center gap-2">
+            <span class="w-4 h-4 rounded bg-[#1264b5] border border-sky-400/40 inline-block"></span>
+            <span class="text-slate-200 font-medium">海洋</span>
+          </div>
+          <span class="text-sky-400">青</span>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- メインエリア：インタラクティブ3D地球儀 -->
+  <main class="relative flex-1 flex items-center justify-center min-h-[520px] lg:h-full overflow-hidden">
+    <!-- 星空の背景装飾 -->
+    <div id="starfield" class="absolute inset-0 pointer-events-none opacity-60"></div>
+
+    <!-- 地球儀キャンバスコンテナ -->
+    <div id="globeContainer" class="relative w-full h-full flex items-center justify-center">
+      <canvas id="globeCanvas"></canvas>
+
+      <!-- ローディング表示 -->
+      <div id="loadingOverlay" class="absolute inset-0 flex flex-col items-center justify-center bg-slate-950/80 z-30 transition-opacity duration-300">
+        <div class="w-10 h-10 border-4 border-sky-500 border-t-transparent rounded-full animate-spin mb-3"></div>
+        <p class="text-sm font-medium text-slate-200">世界地図データとFIFAランキングを読み込み中...</p>
+      </div>
+
+      <!-- エラー表示ボックス -->
+      <div id="errorOverlay" class="hidden absolute inset-0 flex flex-col items-center justify-center bg-slate-950/90 p-6 text-center z-30">
+        <div class="max-w-md glass-panel rounded-2xl p-6 border-red-500/40">
+          <p class="text-red-400 font-bold text-base mb-2">地図データの読み込みに失敗しました</p>
+          <p id="errorMessage" class="text-xs text-slate-300 mb-4">ネットワーク接続を確認して再読み込みしてください。</p>
+          <button id="retryBtn" class="px-4 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold transition">
+            再試行する
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 右上コントロールパネル（回転・拡大・縮小・リセット） -->
+    <div class="absolute top-4 right-4 z-20 flex flex-col gap-2">
+      <div class="glass-panel rounded-xl p-1.5 flex flex-col gap-1 shadow-xl">
+        <button id="zoomInBtn" title="拡大" class="w-10 h-10 rounded-lg hover:bg-slate-700/70 active:scale-95 flex items-center justify-center text-slate-100 font-bold text-lg transition" aria-label="拡大">
+          +
+        </button>
+        <div class="h-px bg-slate-700/70 mx-1.5"></div>
+        <button id="zoomOutBtn" title="縮小" class="w-10 h-10 rounded-lg hover:bg-slate-700/70 active:scale-95 flex items-center justify-center text-slate-100 font-bold text-lg transition" aria-label="縮小">
+          −
+        </button>
+        <div class="h-px bg-slate-700/70 mx-1.5"></div>
+        <button id="autoRotateBtn" title="自動回転の切替" class="w-10 h-10 rounded-lg bg-sky-500/20 text-sky-300 hover:bg-sky-500/30 active:scale-95 flex items-center justify-center transition" aria-label="自動回転の切替">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+          </svg>
+        </button>
+        <button id="resetViewBtn" title="表示をリセット" class="w-10 h-10 rounded-lg hover:bg-slate-700/70 active:scale-95 flex items-center justify-center text-slate-300 transition" aria-label="表示をリセット">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3.055 11H5a2 2 0 012 2v1a2 2 0 002 2 2 2 0 012 2v2.945M8 3.935V5.5A2.5 2.5 0 0010.5 8h.5a2 2 0 012 2 2 2 0 104 0 2 2 0 012-2h1.064M15 20.488V18a2 2 0 012-2h3.064M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- 下部操作ヒント -->
+    <div class="absolute bottom-4 left-1/2 -translate-x-1/2 z-10 pointer-events-none">
+      <div class="glass-panel px-4 py-1.5 rounded-full text-[11px] sm:text-xs text-slate-300 whitespace-nowrap shadow-lg">
+        ドラッグで回転 ・ ホイール/ボタンで拡大縮小 ・ 国にカーソルを合わせて詳細表示
+      </div>
+    </div>
+
+    <!-- ホバー時のみ表示されるフローティングポップアップ -->
+    <div id="countryTooltip" class="hidden fixed z-50 pointer-events-none transition-opacity duration-75" style="left: 0; top: 0;">
+      <div class="glass-panel rounded-xl p-3.5 shadow-2xl border border-slate-400/30 min-w-[235px] max-w-[290px]">
+        <div class="flex items-center gap-2.5 pb-2.5 mb-2.5 border-b border-slate-700/70">
+          <span id="ttFlag" class="text-3xl leading-none select-none">🇪🇸</span>
+          <div class="min-w-0">
+            <div id="ttNameJa" class="text-sm font-extrabold text-white truncate">スペイン</div>
+            <div id="ttNameEn" class="text-[11px] text-slate-400 truncate">Spain</div>
+          </div>
+        </div>
+        <div class="space-y-1.5 text-xs">
+          <div class="flex items-center justify-between gap-3">
+            <span class="text-slate-400">FIFA順位</span>
+            <span id="ttRank" class="font-extrabold text-sm px-2 py-0.5 rounded bg-red-600 text-white">1位</span>
+          </div>
+          <div id="ttPointsRow" class="flex items-center justify-between gap-3">
+            <span class="text-slate-400">FIFAポイント</span>
+            <span id="ttPoints" class="font-semibold text-slate-200">2004.48 pts</span>
+          </div>
+          <div class="flex items-center justify-between gap-3">
+            <span class="text-slate-400">2026年人口</span>
+            <span id="ttPop" class="font-bold text-sky-300">約4,791万人</span>
+          </div>
+          <div id="ttNoteRow" class="hidden pt-1 border-t border-slate-700/60 text-[10px] text-slate-400">
+            <span id="ttNote"></span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    /**
+     * FIFA 男子世界ランキング（2026年11月25日更新）および 2026年推計人口データベース
+     * キーは ISO 3166-1 numeric 3桁コード（world-atlas countries-110m.json の feature.id に対応）
+     */
+    const COUNTRY_DATA = {
+      // === TOP 10 (赤色表示) ===
+      "724": { rank: 1, nameJa: "スペイン", nameEn: "Spain", flag: "🇪🇸", points: 2004.48, pop2026: "約4,791万人", coords: [-3.7, 40.4] },
+      "032": { rank: 2, nameJa: "アルゼンチン", nameEn: "Argentina", flag: "🇦🇷", points: 1966.13, pop2026: "約4,605万人", coords: [-64.0, -34.0] },
+      "250": { rank: 3, nameJa: "フランス", nameEn: "France", flag: "🇫🇷", points: 1950.82, pop2026: "約6,675万人", coords: [2.2, 46.6] },
+      "826": { rank: 4, nameJa: "イングランド (英国)", nameEn: "England (United Kingdom)", flag: "🏴󠁧󠁢󠁥󠁮󠁧󠁿", points: 1938.90, pop2026: "約5,780万人 (UK全体 約6,955万人)", coords: [-1.5, 52.8], note: "英国構成国: イングランド4位 / ウェールズ41位 / スコットランド44位 / 北アイルランド63位" },
+      "620": { rank: 5, nameJa: "ポルトガル", nameEn: "Portugal", flag: "🇵🇹", points: 1801.28, pop2026: "約1,041万人", coords: [-8.2, 39.5] },
+      "076": { rank: 6, nameJa: "ブラジル", nameEn: "Brazil", flag: "🇧🇷", points: 1800.91, pop2026: "約2億1,356万人", coords: [-51.9, -14.2] },
+      "504": { rank: 7, nameJa: "モロッコ", nameEn: "Morocco", flag: "🇲🇦", points: 1791.35, pop2026: "約3,843万人", coords: [-7.1, 31.8] },
+      "056": { rank: 8, nameJa: "ベルギー", nameEn: "Belgium", flag: "🇧🇪", points: 1790.37, pop2026: "約1,177万人", coords: [4.5, 50.5] },
+      "528": { rank: 9, nameJa: "オランダ", nameEn: "Netherlands", flag: "🇳🇱", points: 1774.06, pop2026: "約1,835万人", coords: [5.3, 52.1] },
+      "170": { rank: 10, nameJa: "コロンビア", nameEn: "Colombia", flag: "🇨🇴", points: 1735.90, pop2026: "約5,340万人", coords: [-74.3, 4.6] },
+
+      // === 11位〜50位 (順位に応じた灰色グラデーション) ===
+      "276": { rank: 11, nameJa: "ドイツ", nameEn: "Germany", flag: "🇩🇪", points: 1728.40, pop2026: "約8,410万人" },
+      "756": { rank: 12, nameJa: "スイス", nameEn: "Switzerland", flag: "🇨🇭", points: 1712.15, pop2026: "約896万人" },
+      "484": { rank: 13, nameJa: "メキシコ", nameEn: "Mexico", flag: "🇲🇽", points: 1698.70, pop2026: "約1億3,190万人" },
+      "380": { rank: 14, nameJa: "イタリア", nameEn: "Italy", flag: "🇮🇹", points: 1691.22, pop2026: "約5,885万人" },
+      "191": { rank: 15, nameJa: "クロアチア", nameEn: "Croatia", flag: "🇭🇷", points: 1684.50, pop2026: "約385万人" },
+      "840": { rank: 16, nameJa: "アメリカ合衆国", nameEn: "United States", flag: "🇺🇸", points: 1676.30, pop2026: "約3億4,810万人" },
+      "392": { rank: 17, nameJa: "日本", nameEn: "Japan", flag: "🇯🇵", points: 1669.85, pop2026: "約1億2,310万人" },
+      "686": { rank: 18, nameJa: "セネガル", nameEn: "Senegal", flag: "🇸🇳", points: 1654.10, pop2026: "約1,890万人" },
+      "578": { rank: 19, nameJa: "ノルウェー", nameEn: "Norway", flag: "🇳🇴", points: 1642.90, pop2026: "約562万人" },
+      "858": { rank: 20, nameJa: "ウルグアイ", nameEn: "Uruguay", flag: "🇺🇾", points: 1638.45, pop2026: "約339万人" },
+      "208": { rank: 21, nameJa: "デンマーク", nameEn: "Denmark", flag: "🇩🇰", points: 1629.12, pop2026: "約601万人" },
+      "040": { rank: 22, nameJa: "オーストリア", nameEn: "Austria", flag: "🇦🇹", points: 1618.74, pop2026: "約916万人" },
+      "364": { rank: 23, nameJa: "イラン", nameEn: "IR Iran", flag: "🇮🇷", points: 1610.50, pop2026: "約9,240万人" },
+      "218": { rank: 24, nameJa: "エクアドル", nameEn: "Ecuador", flag: "🇪🇨", points: 1601.33, pop2026: "約1,840万人" },
+      "124": { rank: 25, nameJa: "カナダ", nameEn: "Canada", flag: "🇨🇦", points: 1592.80, pop2026: "約4,050万人" },
+      "818": { rank: 26, nameJa: "エジプト", nameEn: "Egypt", flag: "🇪🇬", points: 1581.40, pop2026: "約1億1,830万人" },
+      "036": { rank: 27, nameJa: "オーストラリア", nameEn: "Australia", flag: "🇦🇺", points: 1573.20, pop2026: "約2,720万人" },
+      "384": { rank: 28, nameJa: "コートジボワール", nameEn: "Côte d'Ivoire", flag: "🇨🇮", points: 1564.90, pop2026: "約3,270万人" },
+      "566": { rank: 29, nameJa: "ナイジェリア", nameEn: "Nigeria", flag: "🇳🇬", points: 1555.60, pop2026: "約2億3,750万人" },
+      "410": { rank: 30, nameJa: "韓国", nameEn: "Korea Republic", flag: "🇰🇷", points: 1548.15, pop2026: "約5,165万人" },
+      "600": { rank: 31, nameJa: "パラグアイ", nameEn: "Paraguay", flag: "🇵🇾", points: 1536.70, pop2026: "約701万人" },
+      "012": { rank: 32, nameJa: "アルジェリア", nameEn: "Algeria", flag: "🇩🇿", points: 1529.40, pop2026: "約4,740万人" },
+      "792": { rank: 33, nameJa: "トルコ", nameEn: "Türkiye", flag: "🇹🇷", points: 1521.85, pop2026: "約8,780万人" },
+      "752": { rank: 34, nameJa: "スウェーデン", nameEn: "Sweden", flag: "🇸🇪", points: 1514.20, pop2026: "約1,068万人" },
+      "643": { rank: 35, nameJa: "ロシア", nameEn: "Russia", flag: "🇷🇺", points: 1508.90, pop2026: "約1億4,380万人" },
+      "804": { rank: 36, nameJa: "ウクライナ", nameEn: "Ukraine", flag: "🇺🇦", points: 1502.45, pop2026: "約3,890万人" },
+      "348": { rank: 37, nameJa: "ハンガリー", nameEn: "Hungary", flag: "🇭🇺", points: 1496.30, pop2026: "約962万人" },
+      "616": { rank: 38, nameJa: "ポーランド", nameEn: "Poland", flag: "🇵🇱", points: 1490.10, pop2026: "約3,815万人" },
+      "180": { rank: 39, nameJa: "コンゴ民主共和国", nameEn: "DR Congo", flag: "🇨🇩", points: 1484.75, pop2026: "約1億1,280万人" },
+      "300": { rank: 40, nameJa: "ギリシャ", nameEn: "Greece", flag: "🇬🇷", points: 1479.20, pop2026: "約1,032万人" },
+      // 41位はウェールズ（英国ポリゴンは826でイングランド4位に統合）
+      "120": { rank: 42, nameJa: "カメルーン", nameEn: "Cameroon", flag: "🇨🇲", points: 1468.90, pop2026: "約2,980万人" },
+      "466": { rank: 43, nameJa: "マリ", nameEn: "Mali", flag: "🇲🇱", points: 1463.40, pop2026: "約2,520万人" },
+      // 44位はスコットランド（英国ポリゴン826に統合）
+      "591": { rank: 45, nameJa: "パナマ", nameEn: "Panama", flag: "🇵🇦", points: 1455.80, pop2026: "約458万人" },
+      "688": { rank: 46, nameJa: "セルビア", nameEn: "Serbia", flag: "🇷🇸", points: 1450.25, pop2026: "約668万人" },
+      "703": { rank: 47, nameJa: "スロバキア", nameEn: "Slovakia", flag: "🇸🇰", points: 1445.60, pop2026: "約549万人" },
+      "710": { rank: 48, nameJa: "南アフリカ", nameEn: "South Africa", flag: "🇿🇦", points: 1440.15, pop2026: "約6,470万人" },
+      "705": { rank: 49, nameJa: "スロベニア", nameEn: "Slovenia", flag: "🇸🇮", points: 1435.90, pop2026: "約212万人" },
+      "862": { rank: 50, nameJa: "ベネズエラ", nameEn: "Venezuela", flag: "🇻🇪", points: 1431.40, pop2026: "約2,880万人" },
+
+      // === 51位以下 (薄い灰色表示) ===
+      "152": { rank: 51, nameJa: "チリ", nameEn: "Chile", flag: "🇨🇱", points: 1426.80, pop2026: "約1,985万人" },
+      "604": { rank: 52, nameJa: "ペルー", nameEn: "Peru", flag: "🇵🇪", points: 1421.50, pop2026: "約3,460万人" },
+      "203": { rank: 53, nameJa: "チェコ", nameEn: "Czechia", flag: "🇨🇿", points: 1417.10, pop2026: "約1,072万人" },
+      "682": { rank: 54, nameJa: "サウジアラビア", nameEn: "Saudi Arabia", flag: "🇸🇦", points: 1412.40, pop2026: "約3,460万人" },
+      "188": { rank: 55, nameJa: "コスタリカ", nameEn: "Costa Rica", flag: "🇨🇷", points: 1408.20, pop2026: "約518万人" },
+      "372": { rank: 56, nameJa: "アイルランド", nameEn: "Republic of Ireland", flag: "🇮🇪", points: 1403.65, pop2026: "約532万人" },
+      "070": { rank: 57, nameJa: "ボスニア・ヘルツェゴビナ", nameEn: "Bosnia and Herzegovina", flag: "🇧🇦", points: 1398.90, pop2026: "約315万人" },
+      "642": { rank: 58, nameJa: "ルーマニア", nameEn: "Romania", flag: "🇷🇴", points: 1394.30, pop2026: "約1,895万人" },
+      "854": { rank: 59, nameJa: "ブルキナファソ", nameEn: "Burkina Faso", flag: "🇧🇫", points: 1389.75, pop2026: "約2,410万人" },
+      "860": { rank: 60, nameJa: "ウズベキスタン", nameEn: "Uzbekistan", flag: "🇺🇿", points: 1385.40, pop2026: "約3,710万人" },
+      "634": { rank: 61, nameJa: "カタール", nameEn: "Qatar", flag: "🇶🇦", points: 1380.15, pop2026: "約312万人" },
+      "368": { rank: 62, nameJa: "イラク", nameEn: "Iraq", flag: "🇮🇶", points: 1376.50, pop2026: "約4,710万人" },
+      "788": { rank: 64, nameJa: "チュニジア", nameEn: "Tunisia", flag: "🇹🇳", points: 1368.20, pop2026: "約1,235万人" },
+      "008": { rank: 65, nameJa: "アルバニア", nameEn: "Albania", flag: "🇦🇱", points: 1363.90, pop2026: "約278万人" },
+      "784": { rank: 66, nameJa: "アラブ首長国連邦", nameEn: "United Arab Emirates", flag: "🇦🇪", points: 1359.40, pop2026: "約1,135万人" },
+      "388": { rank: 67, nameJa: "ジャマイカ", nameEn: "Jamaica", flag: "🇯🇲", points: 1354.80, pop2026: "約284万人" },
+      "340": { rank: 68, nameJa: "ホンジュラス", nameEn: "Honduras", flag: "🇭🇳", points: 1350.10, pop2026: "約1,100万人" },
+      "288": { rank: 69, nameJa: "ガーナ", nameEn: "Ghana", flag: "🇬🇭", points: 1345.60, pop2026: "約3,510万人" },
+      "352": { rank: 70, nameJa: "アイスランド", nameEn: "Iceland", flag: "🇮🇸", points: 1341.20, pop2026: "約40万人" },
+      "132": { rank: 71, nameJa: "カーボベルデ", nameEn: "Cabo Verde", flag: "🇨🇻", points: 1336.85, pop2026: "約53万人" },
+      "400": { rank: 72, nameJa: "ヨルダン", nameEn: "Jordan", flag: "🇯🇴", points: 1332.40, pop2026: "約1,160万人" },
+      "807": { rank: 73, nameJa: "北マケドニア", nameEn: "North Macedonia", flag: "🇲🇰", points: 1327.90, pop2026: "約182万人" },
+      "268": { rank: 74, nameJa: "ジョージア", nameEn: "Georgia", flag: "🇬🇪", points: 1323.50, pop2026: "約380万人" },
+      "246": { rank: 75, nameJa: "フィンランド", nameEn: "Finland", flag: "🇫🇮", points: 1319.10, pop2026: "約563万人" },
+      "376": { rank: 76, nameJa: "イスラエル", nameEn: "Israel", flag: "🇮🇱", points: 1314.70, pop2026: "約952万人" },
+      "499": { rank: 77, nameJa: "モンテネグロ", nameEn: "Montenegro", flag: "🇲🇪", points: 1310.30, pop2026: "約63万人" },
+      "-99": { rank: 78, nameJa: "コソボ", nameEn: "Kosovo", flag: "🇽🇰", points: 1306.00, pop2026: "約168万人" },
+      "068": { rank: 79, nameJa: "ボリビア", nameEn: "Bolivia", flag: "🇧🇴", points: 1301.80, pop2026: "約1,258万人" },
+      "324": { rank: 80, nameJa: "ギニア", nameEn: "Guinea", flag: "🇬🇳", points: 1297.40, pop2026: "約1,510万人" },
+      "512": { rank: 82, nameJa: "オマーン", nameEn: "Oman", flag: "🇴🇲", points: 1288.90, pop2026: "約549万人" },
+      "024": { rank: 83, nameJa: "アンゴラ", nameEn: "Angola", flag: "🇦🇴", points: 1284.50, pop2026: "約3,900万人" },
+      "554": { rank: 84, nameJa: "ニュージーランド", nameEn: "New Zealand", flag: "🇳🇿", points: 1280.10, pop2026: "約526万人" },
+      "204": { rank: 85, nameJa: "ベナン", nameEn: "Benin", flag: "🇧🇯", points: 1275.60, pop2026: "約1,480万人" },
+      "332": { rank: 86, nameJa: "ハイチ", nameEn: "Haiti", flag: "🇭🇹", points: 1271.20, pop2026: "約1,190万人" },
+      "266": { rank: 87, nameJa: "ガボン", nameEn: "Gabon", flag: "🇬🇦", points: 1266.80, pop2026: "約259万人" },
+      "760": { rank: 88, nameJa: "シリア", nameEn: "Syria", flag: "🇸🇾", points: 1262.40, pop2026: "約2,560万人" },
+      "800": { rank: 89, nameJa: "ウガンダ", nameEn: "Uganda", flag: "🇺🇬", points: 1258.00, pop2026: "約5,140万人" },
+      "764": { rank: 90, nameJa: "タイ", nameEn: "Thailand", flag: "🇹🇭", points: 1253.70, pop2026: "約7,160万人" },
+      "894": { rank: 91, nameJa: "ザンビア", nameEn: "Zambia", flag: "🇿🇲", points: 1249.30, pop2026: "約2,190万人" },
+      "275": { rank: 92, nameJa: "パレスチナ", nameEn: "Palestine", flag: "🇵🇸", points: 1245.00, pop2026: "約559万人" },
+      "100": { rank: 93, nameJa: "ブルガリア", nameEn: "Bulgaria", flag: "🇧🇬", points: 1240.60, pop2026: "約671万人" },
+      "112": { rank: 94, nameJa: "ベラルーシ", nameEn: "Belarus", flag: "🇧🇾", points: 1236.20, pop2026: "約900万人" },
+      "156": { rank: 95, nameJa: "中国", nameEn: "China PR", flag: "🇨🇳", points: 1231.80, pop2026: "約14億1,600万人" },
+      "048": { rank: 96, nameJa: "バーレーン", nameEn: "Bahrain", flag: "🇧🇭", points: 1227.50, pop2026: "約164万人" },
+
+      // === その他の主要国（100位以下・2026年人口付き） ===
+      "704": { rank: 114, nameJa: "ベトナム", nameEn: "Vietnam", flag: "🇻🇳", points: 1168.40, pop2026: "約1億0,160万人" },
+      "356": { rank: 126, nameJa: "インド", nameEn: "India", flag: "🇮🇳", points: 1133.20, pop2026: "約14億6,400万人" },
+      "360": { rank: 127, nameJa: "インドネシア", nameEn: "Indonesia", flag: "🇮🇩", points: 1130.50, pop2026: "約2億8,570万人" },
+      "608": { rank: 145, nameJa: "フィリピン", nameEn: "Philippines", flag: "🇵🇭", points: 1062.10, pop2026: "約1億1,680万人" },
+      "231": { rank: 146, nameJa: "エチオピア", nameEn: "Ethiopia", flag: "🇪🇹", points: 1059.40, pop2026: "約1億3,550万人" },
+      "050": { rank: 185, nameJa: "バングラデシュ", nameEn: "Bangladesh", flag: "🇧🇩", points: 896.70, pop2026: "約1億7,570万人" },
+      "586": { rank: 198, nameJa: "パキスタン", nameEn: "Pakistan", flag: "🇵🇰", points: 842.30, pop2026: "約2億5,520万人" },
+      "496": { rank: 187, nameJa: "モンゴル", nameEn: "Mongolia", flag: "🇲🇳", points: 884.10, pop2026: "約352万人" },
+      "398": { rank: 110, nameJa: "カザフスタン", nameEn: "Kazakhstan", flag: "🇰🇿", points: 1182.60, pop2026: "約2,084万人" },
+      "404": { rank: 106, nameJa: "ケニア", nameEn: "Kenya", flag: "🇰🇪", points: 1196.40, pop2026: "約5,750万人" },
+      "834": { rank: 108, nameJa: "タンザニア", nameEn: "Tanzania", flag: "🇹🇿", points: 1189.20, pop2026: "約7,050万人" },
+      "458": { rank: 132, nameJa: "マレーシア", nameEn: "Malaysia", flag: "🇲🇾", points: 1114.80, pop2026: "約3,590万人" },
+      "702": { rank: 161, nameJa: "シンガポール", nameEn: "Singapore", flag: "🇸🇬", points: 1004.50, pop2026: "約587万人" },
+      "144": { rank: 200, nameJa: "スリランカ", nameEn: "Sri Lanka", flag: "🇱🇰", points: 831.20, pop2026: "約2,320万人" },
+      "524": { rank: 175, nameJa: "ネパール", nameEn: "Nepal", flag: "🇳🇵", points: 935.80, pop2026: "約2,965万人" },
+      "104": { rank: 167, nameJa: "ミャンマー", nameEn: "Myanmar", flag: "🇲🇲", points: 981.40, pop2026: "約5,485万人" },
+      "116": { rank: 180, nameJa: "カンボジア", nameEn: "Cambodia", flag: "🇰🇭", points: 919.60, pop2026: "約1,785万人" },
+      "418": { rank: 186, nameJa: "ラオス", nameEn: "Laos", flag: "🇱🇦", points: 889.30, pop2026: "約787万人" },
+      "304": { rank: null, nameJa: "グリーンランド (デンマーク自治領)", nameEn: "Greenland", flag: "🇬🇱", points: null, pop2026: "約5.7万人" },
+      "010": { rank: null, nameJa: "南極大陸", nameEn: "Antarctica", flag: "🇦🇶", points: null, pop2026: "定住人口なし (観測隊 約1,000〜5,000人)" },
+      "158": { rank: 165, nameJa: "チャイニーズ・タイペイ (台湾)", nameEn: "Chinese Taipei", flag: "🇹🇼", points: 990.80, pop2026: "約2,330万人" },
+      "408": { rank: 115, nameJa: "北朝鮮", nameEn: "Korea DPR", flag: "🇰🇵", points: 1164.90, pop2026: "約2,657万人" },
+      "729": { rank: 121, nameJa: "スーダン", nameEn: "Sudan", flag: "🇸🇩", points: 1148.20, pop2026: "約5,166万人" },
+      "728": { rank: 170, nameJa: "南スーダン", nameEn: "South Sudan", flag: "🇸🇸", points: 965.40, pop2026: "約1,219万人" },
+      "706": { rank: 202, nameJa: "ソマリア", nameEn: "Somalia", flag: "🇸🇴", points: 822.10, pop2026: "約1,965万人" },
+      "434": { rank: 118, nameJa: "リビア", nameEn: "Libya", flag: "🇱🇾", points: 1155.80, pop2026: "約746万人" },
+      "478": { rank: 112, nameJa: "モーリタニア", nameEn: "Mauritania", flag: "🇲🇷", points: 1176.30, pop2026: "約531万人" },
+      "562": { rank: 123, nameJa: "ニジェール", nameEn: "Niger", flag: "🇳🇪", points: 1141.50, pop2026: "約2,790万人" },
+      "148": { rank: 178, nameJa: "チャド", nameEn: "Chad", flag: "🇹🇩", points: 926.40, pop2026: "約2,100万人" },
+      "140": { rank: 129, nameJa: "中央アフリカ", nameEn: "Central African Republic", flag: "🇨🇫", points: 1124.70, pop2026: "約551万人" },
+      "178": { rank: 125, nameJa: "コンゴ共和国", nameEn: "Congo", flag: "🇨🇬", points: 1136.10, pop2026: "約648万人" },
+      "226": { rank: 97, nameJa: "赤道ギニア", nameEn: "Equatorial Guinea", flag: "🇬🇶", points: 1223.40, pop2026: "約194万人" },
+      "516": { rank: 111, nameJa: "ナミビア", nameEn: "Namibia", flag: "🇳🇦", points: 1179.50, pop2026: "約309万人" },
+      "072": { rank: 136, nameJa: "ボツワナ", nameEn: "Botswana", flag: "🇧🇼", points: 1101.20, pop2026: "約256万人" },
+      "716": { rank: 117, nameJa: "ジンバブエ", nameEn: "Zimbabwe", flag: "🇿🇼", points: 1158.90, pop2026: "約1,695万人" },
+      "508": { rank: 98, nameJa: "モザンビーク", nameEn: "Mozambique", flag: "🇲🇿", points: 1219.80, pop2026: "約3,563万人" },
+      "450": { rank: 116, nameJa: "マダガスカル", nameEn: "Madagascar", flag: "🇲🇬", points: 1161.40, pop2026: "約3,274万人" },
+      "454": { rank: 131, nameJa: "マラウイ", nameEn: "Malawi", flag: "🇲🇼", points: 1118.60, pop2026: "約2,221万人" },
+      "646": { rank: 124, nameJa: "ルワンダ", nameEn: "Rwanda", flag: "🇷🇼", points: 1138.90, pop2026: "約1,457万人" },
+      "108": { rank: 139, nameJa: "ブルンジ", nameEn: "Burundi", flag: "🇧🇮", points: 1089.30, pop2026: "約1,439万人" },
+      "768": { rank: 119, nameJa: "トーゴ", nameEn: "Togo", flag: "🇹🇬", points: 1152.10, pop2026: "約972万人" },
+      "270": { rank: 128, nameJa: "ガンビア", nameEn: "The Gambia", flag: "🇬🇲", points: 1127.60, pop2026: "約282万人" },
+      "694": { rank: 122, nameJa: "シエラレオネ", nameEn: "Sierra Leone", flag: "🇸🇱", points: 1144.80, pop2026: "約882万人" },
+      "430": { rank: 144, nameJa: "リベリア", nameEn: "Liberia", flag: "🇱🇷", points: 1066.20, pop2026: "約573万人" },
+      "624": { rank: 120, nameJa: "ギニアビサウ", nameEn: "Guinea-Bissau", flag: "🇬🇼", points: 1150.40, pop2026: "約225万人" },
+      "232": { rank: null, nameJa: "エリトリア", nameEn: "Eritrea", flag: "🇪🇷", points: null, pop2026: "約361万人" },
+      "262": { rank: 192, nameJa: "ジブチ", nameEn: "Djibouti", flag: "🇩🇯", points: 868.40, pop2026: "約118万人" },
+      "748": { rank: 159, nameJa: "エスワティニ", nameEn: "Eswatini", flag: "🇸🇿", points: 1011.30, pop2026: "約126万人" },
+      "426": { rank: 149, nameJa: "レソト", nameEn: "Lesotho", flag: "🇱🇸", points: 1048.70, pop2026: "約236万人" },
+      "732": { rank: null, nameJa: "西サハラ", nameEn: "Western Sahara", flag: "🇪🇭", points: null, pop2026: "約60万人" },
+      "192": { rank: 163, nameJa: "キューバ", nameEn: "Cuba", flag: "🇨🇺", points: 996.40, pop2026: "約1,094万人" },
+      "214": { rank: 142, nameJa: "ドミニカ共和国", nameEn: "Dominican Republic", flag: "🇩🇴", points: 1074.50, pop2026: "約1,152万人" },
+      "320": { rank: 105, nameJa: "グアテマラ", nameEn: "Guatemala", flag: "🇬🇹", points: 1199.80, pop2026: "約1,868万人" },
+      "222": { rank: 81, nameJa: "エルサルバドル", nameEn: "El Salvador", flag: "🇸🇻", points: 1293.10, pop2026: "約636万人" },
+      "558": { rank: 133, nameJa: "ニカラグア", nameEn: "Nicaragua", flag: "🇳🇮", points: 1111.40, pop2026: "約701万人" },
+      "084": { rank: 179, nameJa: "ベリーズ", nameEn: "Belize", flag: "🇧🇿", points: 922.80, pop2026: "約42万人" },
+      "328": { rank: 138, nameJa: "ガイアナ", nameEn: "Guyana", flag: "🇬🇾", points: 1093.60, pop2026: "約83.6万人" },
+      "740": { rank: 137, nameJa: "スリナム", nameEn: "Suriname", flag: "🇸🇷", points: 1097.10, pop2026: "約64万人" },
+      "780": { rank: 102, nameJa: "トリニダード・トバゴ", nameEn: "Trinidad and Tobago", flag: "🇹🇹", points: 1208.50, pop2026: "約151万人" },
+      "630": { rank: 157, nameJa: "プエルトリコ", nameEn: "Puerto Rico", flag: "🇵🇷", points: 1018.90, pop2026: "約324万人" },
+      "044": { rank: 204, nameJa: "バハマ", nameEn: "Bahamas", flag: "🇧🇸", points: 814.20, pop2026: "約40.3万人" },
+      "598": { rank: 171, nameJa: "パプアニューギニア", nameEn: "Papua New Guinea", flag: "🇵🇬", points: 960.50, pop2026: "約1,076万人" },
+      "242": { rank: 148, nameJa: "フィジー", nameEn: "Fiji", flag: "🇫🇯", points: 1052.40, pop2026: "約93.3万人" },
+      "090": { rank: 147, nameJa: "ソロモン諸島", nameEn: "Solomon Islands", flag: "🇸🇧", points: 1056.10, pop2026: "約83.9万人" },
+      "548": { rank: 162, nameJa: "バヌアツ", nameEn: "Vanuatu", flag: "🇻🇺", points: 1000.20, pop2026: "約33.5万人" },
+      "540": { rank: 152, nameJa: "ニューカレドニア", nameEn: "New Caledonia", flag: "🇳🇨", points: 1036.80, pop2026: "約29.5万人" },
+      "233": { rank: 124, nameJa: "エストニア", nameEn: "Estonia", flag: "🇪🇪", points: 1139.20, pop2026: "約136万人" },
+      "428": { rank: 140, nameJa: "ラトビア", nameEn: "Latvia", flag: "🇱🇻", points: 1084.50, pop2026: "約186万人" },
+      "440": { rank: 141, nameJa: "リトアニア", nameEn: "Lithuania", flag: "🇱🇹", points: 1079.80, pop2026: "約283万人" },
+      "498": { rank: 151, nameJa: "モルドバ", nameEn: "Moldova", flag: "🇲🇩", points: 1041.20, pop2026: "約300万人" },
+      "051": { rank: 100, nameJa: "アルメニア", nameEn: "Armenia", flag: "🇦🇲", points: 1214.20, pop2026: "約295万人" },
+      "031": { rank: 118, nameJa: "アゼルバイジャン", nameEn: "Azerbaijan", flag: "🇦🇿", points: 1156.40, pop2026: "約1,040万人" },
+      "442": { rank: 99, nameJa: "ルクセンブルク", nameEn: "Luxembourg", flag: "🇱🇺", points: 1216.90, pop2026: "約68万人" },
+      "196": { rank: 130, nameJa: "キプロス", nameEn: "Cyprus", flag: "🇨🇾", points: 1121.30, pop2026: "約137万人" },
+      "422": { rank: 113, nameJa: "レバノン", nameEn: "Lebanon", flag: "🇱🇧", points: 1172.50, pop2026: "約585万人" },
+      "414": { rank: 134, nameJa: "クウェート", nameEn: "Kuwait", flag: "🇰🇼", points: 1108.40, pop2026: "約502万人" },
+      "887": { rank: 158, nameJa: "イエメン", nameEn: "Yemen", flag: "🇾🇪", points: 1015.10, pop2026: "約4,177万人" },
+      "004": { rank: 154, nameJa: "アフガニスタン", nameEn: "Afghanistan", flag: "🇦🇫", points: 1029.60, pop2026: "約4,384万人" },
+      "762": { rank: 104, nameJa: "タジキスタン", nameEn: "Tajikistan", flag: "🇹🇯", points: 1202.90, pop2026: "約1,078万人" },
+      "417": { rank: 103, nameJa: "キルギス", nameEn: "Kyrgyz Republic", flag: "🇰🇬", points: 1205.70, pop2026: "約730万人" },
+      "795": { rank: 143, nameJa: "トルクメニスタン", nameEn: "Turkmenistan", flag: "🇹🇲", points: 1070.40, pop2026: "約762万人" }
+    };
+
+    // ISO数値IDを3桁ゼロ埋め文字列に正規化
+    function normalizeId(rawId) {
+      if (rawId === undefined || rawId === null) return "";
+      const str = String(rawId);
+      if (str === "-99") return "-99";
+      return str.padStart(3, "0");
+    }
+
+    // 順位に応じた国の塗りつぶし色を取得
+    // - 1〜10位: 赤 (#dc2626)
+    // - 11〜50位: 順位に応じた灰色のグラデーション (11位: 濃いチャコール #374151 → 50位: 中間グレー #9ca3af)
+    // - 51位以下・圏外: 薄い灰色 (#e5e7eb)
+    const rank11To50Scale = d3.scaleLinear()
+      .domain([11, 50])
+      .range(["#374151", "#9ca3af"])
+      .interpolate(d3.interpolateRgb);
+
+    function getCountryColor(info, isHovered, isSelected) {
+      let baseColor = "#e2e8f0"; // 51位以下・圏外: 薄い灰色
+      if (info && typeof info.rank === "number") {
+        if (info.rank <= 10) {
+          baseColor = "#dc2626"; // 上位10か国: 赤
+        } else if (info.rank <= 50) {
+          baseColor = rank11To50Scale(info.rank); // 11〜50位: 順位に応じた灰色グラデーション
+        }
+      }
+      if (isHovered) {
+        return d3.color(baseColor).brighter(0.45).formatHex();
+      }
+      if (isSelected) {
+        return d3.color(baseColor).brighter(0.25).formatHex();
+      }
+      return baseColor;
+    }
+
+    // 背景の星空生成
+    function initStarfield() {
+      const container = document.getElementById("starfield");
+      const svgNS = "http://www.w3.org/2000/svg";
+      const svg = document.createElementNS(svgNS, "svg");
+      svg.setAttribute("width", "100%");
+      svg.setAttribute("height", "100%");
+      for (let i = 0; i < 110; i++) {
+        const circle = document.createElementNS(svgNS, "circle");
+        circle.setAttribute("cx", (Math.random() * 100).toFixed(2) + "%");
+        circle.setAttribute("cy", (Math.random() * 100).toFixed(2) + "%");
+        circle.setAttribute("r", (Math.random() * 1.4 + 0.4).toFixed(2));
+        circle.setAttribute("fill", "#ffffff");
+        circle.setAttribute("opacity", (Math.random() * 0.65 + 0.15).toFixed(2));
+        svg.appendChild(circle);
+      }
+      container.appendChild(svg);
+    }
+
+    // 左サイドバーのTOP 10ランキングリストを構築
+    function renderTop10Sidebar(onSelectCountry) {
+      const listEl = document.getElementById("top10List");
+      const top10Entries = Object.entries(COUNTRY_DATA)
+        .filter(([, d]) => d.rank !== null && d.rank <= 10)
+        .sort((a, b) => a[1].rank - b[1].rank);
+
+      listEl.innerHTML = "";
+      top10Entries.forEach(([isoId, d]) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.dataset.iso = isoId;
+        btn.className = "top10-item w-full flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-xl bg-slate-800/45 hover:bg-red-950/50 border border-slate-700/50 hover:border-red-500/50 transition-all text-left group";
+
+        const rankBadgeClass =
+          d.rank === 1 ? "bg-amber-400 text-slate-950" :
+          d.rank === 2 ? "bg-slate-200 text-slate-900" :
+          d.rank === 3 ? "bg-amber-600 text-white" :
+          "bg-red-600/90 text-white";
+
+        btn.innerHTML = `
+          <div class="flex items-center gap-2.5 min-w-0">
+            <span class="w-6 h-6 rounded-lg ${rankBadgeClass} font-extrabold text-xs flex items-center justify-center shrink-0 shadow-sm">
+              ${d.rank}
+            </span>
+            <span class="text-2xl leading-none shrink-0">${d.flag}</span>
+            <div class="min-w-0">
+              <div class="text-sm font-bold text-slate-100 group-hover:text-white truncate">${d.nameJa}</div>
+              <div class="text-[11px] text-slate-400 truncate">${d.nameEn}</div>
+            </div>
+          </div>
+          <div class="text-right shrink-0">
+            <div class="text-xs font-bold text-red-300">${d.points.toFixed(2)}</div>
+            <div class="text-[10px] text-slate-500">pts</div>
+          </div>
+        `;
+        btn.addEventListener("click", () => onSelectCountry(isoId, d));
+        listEl.appendChild(btn);
+      });
+    }
+
+    // メイン処理：3D地球儀の初期化と描画ループ
+    async function initGlobe() {
+      initStarfield();
+
+      const container = document.getElementById("globeContainer");
+      const canvas = document.getElementById("globeCanvas");
+      const ctx = canvas.getContext("2d");
+      const loadingOverlay = document.getElementById("loadingOverlay");
+      const errorOverlay = document.getElementById("errorOverlay");
+      const errorMessage = document.getElementById("errorMessage");
+      const tooltip = document.getElementById("countryTooltip");
+
+      let countries = [];
+      let bordersMesh = null;
+      let width = 0;
+      let height = 0;
+      let baseRadius = 220;
+      let zoomScale = 1.0;
+      const MIN_ZOOM = 0.65;
+      const MAX_ZOOM = 4.2;
+
+      // 初期回転角（ヨーロッパ・アフリカ・大西洋が見えやすい位置）
+      let rotation = [-10, -25, 0];
+      let autoRotate = true;
+      let isDragging = false;
+      let dragStart = null;
+      let rotStart = null;
+      let hoveredFeature = null;
+      let selectedIsoId = null;
+      let focusAnim = null;
+
+      // D3 正射投影（3D地球儀）
+      const projection = d3.geoOrthographic().clipAngle(90).precision(0.3);
+      const pathGenerator = d3.geoPath(projection, ctx);
+      const graticule = d3.geoGraticule10();
+
+      // キャンバスサイズと高DPIスケーリング
+      function resizeCanvas() {
+        const rect = container.getBoundingClientRect();
+        width = Math.max(300, rect.width);
+        height = Math.max(300, rect.height);
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = width * dpr;
+        canvas.height = height * dpr;
+        canvas.style.width = width + "px";
+        canvas.style.height = height + "px";
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        baseRadius = Math.min(width, height) * 0.41;
+        updateProjection();
+      }
+
+      function updateProjection() {
+        projection
+          .translate([width / 2, height / 2])
+          .scale(baseRadius * zoomScale)
+          .rotate(rotation);
+      }
+
+      // 特定の国へ滑らかに回転フォーカス
+      function focusOnCountry(isoId, info) {
+        selectedIsoId = isoId;
+        autoRotate = false;
+        updateAutoRotateBtn();
+
+        // サイドバーのアクティブ表示を更新
+        document.querySelectorAll(".top10-item").forEach((el) => {
+          if (el.dataset.iso === isoId) {
+            el.classList.add("ring-2", "ring-red-400", "bg-red-950/60");
+          } else {
+            el.classList.remove("ring-2", "ring-red-400", "bg-red-950/60");
+          }
+        });
+
+        let targetLon = 0;
+        let targetLat = 0;
+        if (info && info.coords) {
+          targetLon = info.coords[0];
+          targetLat = info.coords[1];
+        } else {
+          const feat = countries.find((f) => f.isoId === isoId);
+          if (feat) {
+            const c = d3.geoCentroid(feat);
+            targetLon = c[0];
+            targetLat = c[1];
+          }
+        }
+
+        const startRot = [...rotation];
+        const endRot = [-targetLon, -targetLat, 0];
+        // 最短角度で回転するよう経度差を調整
+        let dLon = ((endRot[0] - startRot[0] + 540) % 360) - 180;
+        endRot[0] = startRot[0] + dLon;
+
+        const targetZoom = Math.max(zoomScale, 1.35);
+        const startZoom = zoomScale;
+
+        focusAnim = {
+          startTime: performance.now(),
+          duration: 850,
+          startRot,
+          endRot,
+          startZoom,
+          targetZoom
+        };
+      }
+
+      renderTop10Sidebar(focusOnCountry);
+
+      // ツールチップの更新（国の上にマウスがある時のみ表示）
+      function updateTooltip(clientX, clientY, feature) {
+        if (!feature) {
+          tooltip.classList.add("hidden");
+          return;
+        }
+        const info = feature.info;
+        const fallbackName = (feature.properties && feature.properties.name) || "不明な地域";
+
+        document.getElementById("ttFlag").textContent = info ? info.flag : "🏳️";
+        document.getElementById("ttNameJa").textContent = info ? info.nameJa : fallbackName;
+        document.getElementById("ttNameEn").textContent = info ? info.nameEn : fallbackName;
+
+        const rankEl = document.getElementById("ttRank");
+        const pointsRow = document.getElementById("ttPointsRow");
+        const pointsEl = document.getElementById("ttPoints");
+        const popEl = document.getElementById("ttPop");
+        const noteRow = document.getElementById("ttNoteRow");
+        const noteEl = document.getElementById("ttNote");
+
+        if (info && typeof info.rank === "number") {
+          rankEl.textContent = `${info.rank}位`;
+          if (info.rank <= 10) {
+            rankEl.className = "font-extrabold text-sm px-2 py-0.5 rounded bg-red-600 text-white";
+          } else if (info.rank <= 50) {
+            rankEl.className = "font-extrabold text-sm px-2 py-0.5 rounded bg-slate-600 text-white";
+          } else {
+            rankEl.className = "font-extrabold text-sm px-2 py-0.5 rounded bg-slate-300 text-slate-900";
+          }
+          pointsRow.classList.remove("hidden");
+          pointsEl.textContent = `${info.points.toFixed(2)} pts`;
+        } else {
+          rankEl.textContent = "圏外 / 未加盟";
+          rankEl.className = "font-bold text-xs px-2 py-0.5 rounded bg-slate-700 text-slate-300";
+          pointsRow.classList.add("hidden");
+        }
+
+        popEl.textContent = info && info.pop2026 ? info.pop2026 : "データなし";
+
+        if (info && info.note) {
+          noteRow.classList.remove("hidden");
+          noteEl.textContent = info.note;
+        } else {
+          noteRow.classList.add("hidden");
+        }
+
+        tooltip.classList.remove("hidden");
+
+        // 画面端からはみ出さないように位置を補正
+        const ttRect = tooltip.getBoundingClientRect();
+        const offset = 16;
+        let left = clientX + offset;
+        let top = clientY + offset;
+
+        if (left + ttRect.width > window.innerWidth - 12) {
+          left = clientX - ttRect.width - offset;
+        }
+        if (top + ttRect.height > window.innerHeight - 12) {
+          top = clientY - ttRect.height - offset;
+        }
+        tooltip.style.left = Math.max(8, left) + "px";
+        tooltip.style.top = Math.max(8, top) + "px";
+      }
+
+      // マウス座標から地球儀上の国を判定
+      function pickCountryAt(offsetX, offsetY) {
+        const cx = width / 2;
+        const cy = height / 2;
+        const r = baseRadius * zoomScale;
+        const dx = offsetX - cx;
+        const dy = offsetY - cy;
+        // 地球儀の円の外側（宇宙空間）なら即 null
+        if (dx * dx + dy * dy > r * r) return null;
+
+        const lonLat = projection.invert([offsetX, offsetY]);
+        if (!lonLat || Number.isNaN(lonLat[0]) || Number.isNaN(lonLat[1])) return null;
+
+        for (let i = 0; i < countries.length; i++) {
+          const f = countries[i];
+          if (d3.geoContains(f, lonLat)) {
+            return f;
+          }
+        }
+        return null;
+      }
+
+      // 地球儀の描画関数
+      function renderGlobe() {
+        ctx.clearRect(0, 0, width, height);
+        const cx = width / 2;
+        const cy = height / 2;
+        const r = baseRadius * zoomScale;
+
+        // 1. 大気圏の青い光彩（ハロー）
+        const haloGrad = ctx.createRadialGradient(cx, cy, r * 0.92, cx, cy, r * 1.16);
+        haloGrad.addColorStop(0, "rgba(56, 189, 248, 0.32)");
+        haloGrad.addColorStop(0.55, "rgba(14, 116, 214, 0.12)");
+        haloGrad.addColorStop(1, "rgba(2, 6, 23, 0)");
+        ctx.fillStyle = haloGrad;
+        ctx.beginPath();
+        ctx.arc(cx, cy, r * 1.16, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 2. 海（鮮やかな青の球体グラデーション）
+        const oceanGrad = ctx.createRadialGradient(
+          cx - r * 0.32,
+          cy - r * 0.32,
+          r * 0.08,
+          cx,
+          cy,
+          r
+        );
+        oceanGrad.addColorStop(0, "#2589e8");
+        oceanGrad.addColorStop(0.45, "#0f62b5");
+        oceanGrad.addColorStop(0.85, "#083d77");
+        oceanGrad.addColorStop(1, "#042347");
+
+        ctx.beginPath();
+        pathGenerator({ type: "Sphere" });
+        ctx.fillStyle = oceanGrad;
+        ctx.fill();
+
+        // 3. 経緯線（グリッド）
+        ctx.beginPath();
+        pathGenerator(graticule);
+        ctx.strokeStyle = "rgba(186, 230, 253, 0.13)";
+        ctx.lineWidth = 0.6;
+        ctx.stroke();
+
+        // 4. 各国の塗りつぶし
+        for (let i = 0; i < countries.length; i++) {
+          const f = countries[i];
+          const isHovered = hoveredFeature && hoveredFeature === f;
+          const isSelected = selectedIsoId && f.isoId === selectedIsoId;
+          ctx.beginPath();
+          pathGenerator(f);
+          ctx.fillStyle = getCountryColor(f.info, isHovered, isSelected);
+          ctx.fill();
+        }
+
+        // 5. 国境線
+        if (bordersMesh) {
+          ctx.beginPath();
+          pathGenerator(bordersMesh);
+          ctx.strokeStyle = "rgba(15, 23, 42, 0.55)";
+          ctx.lineWidth = Math.max(0.45, 0.65 * Math.sqrt(zoomScale));
+          ctx.stroke();
+        }
+
+        // 6. ホバー中の国・選択中の国のハイライト枠線
+        if (selectedIsoId) {
+          const selFeat = countries.find((f) => f.isoId === selectedIsoId);
+          if (selFeat) {
+            ctx.beginPath();
+            pathGenerator(selFeat);
+            ctx.strokeStyle = "#fde047";
+            ctx.lineWidth = 1.8;
+            ctx.stroke();
+          }
+        }
+        if (hoveredFeature) {
+          ctx.beginPath();
+          pathGenerator(hoveredFeature);
+          ctx.strokeStyle = "#ffffff";
+          ctx.lineWidth = 2.0;
+          ctx.stroke();
+        }
+
+        // 7. 地球儀の外周リムライト
+        ctx.beginPath();
+        pathGenerator({ type: "Sphere" });
+        ctx.strokeStyle = "rgba(125, 211, 252, 0.45)";
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+      }
+
+      // 60fps アニメーションループ
+      let lastTime = performance.now();
+      function animate(now) {
+        const dt = Math.min(now - lastTime, 50);
+        lastTime = now;
+
+        if (focusAnim) {
+          const t = Math.min(1, (now - focusAnim.startTime) / focusAnim.duration);
+          const ease = 1 - Math.pow(1 - t, 3);
+          rotation[0] = focusAnim.startRot[0] + (focusAnim.endRot[0] - focusAnim.startRot[0]) * ease;
+          rotation[1] = focusAnim.startRot[1] + (focusAnim.endRot[1] - focusAnim.startRot[1]) * ease;
+          zoomScale = focusAnim.startZoom + (focusAnim.targetZoom - focusAnim.startZoom) * ease;
+          updateProjection();
+          if (t >= 1) {
+            focusAnim = null;
+          }
+        } else if (autoRotate && !isDragging && !hoveredFeature) {
+          rotation[0] = (rotation[0] + dt * 0.008) % 360;
+          updateProjection();
+        }
+
+        renderGlobe();
+        requestAnimationFrame(animate);
+      }
+
+      // マウス・ポインター操作イベント
+      canvas.addEventListener("pointerdown", (e) => {
+        isDragging = true;
+        focusAnim = null;
+        dragStart = [e.clientX, e.clientY];
+        rotStart = [...rotation];
+        canvas.setPointerCapture(e.pointerId);
+      });
+
+      canvas.addEventListener("pointermove", (e) => {
+        const rect = canvas.getBoundingClientRect();
+        const offsetX = e.clientX - rect.left;
+        const offsetY = e.clientY - rect.top;
+
+        if (isDragging && dragStart && rotStart) {
+          const sensitivity = 0.28 / Math.sqrt(zoomScale);
+          const dx = e.clientX - dragStart[0];
+          const dy = e.clientY - dragStart[1];
+          rotation[0] = rotStart[0] + dx * sensitivity;
+          rotation[1] = Math.max(-85, Math.min(85, rotStart[1] - dy * sensitivity));
+          updateProjection();
+        }
+
+        // ホバー中の国を判定してポップアップ更新
+        const hit = pickCountryAt(offsetX, offsetY);
+        hoveredFeature = hit;
+        canvas.style.cursor = isDragging ? "grabbing" : (hit ? "pointer" : "grab");
+        updateTooltip(e.clientX, e.clientY, hit);
+      });
+
+      canvas.addEventListener("pointerup", (e) => {
+        isDragging = false;
+        dragStart = null;
+        rotStart = null;
+        if (canvas.hasPointerCapture(e.pointerId)) {
+          canvas.releasePointerCapture(e.pointerId);
+        }
+      });
+
+      // マウスがキャンバスから離れたら即ポップアップを非表示
+      canvas.addEventListener("pointerleave", () => {
+        isDragging = false;
+        hoveredFeature = null;
+        tooltip.classList.add("hidden");
+      });
+
+      // マウスホイールでの拡大・縮小
+      canvas.addEventListener("wheel", (e) => {
+        e.preventDefault();
+        focusAnim = null;
+        const factor = e.deltaY < 0 ? 1.12 : 0.89;
+        zoomScale = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, zoomScale * factor));
+        updateProjection();
+      }, { passive: false });
+
+      // ボタン操作
+      document.getElementById("zoomInBtn").addEventListener("click", () => {
+        focusAnim = null;
+        zoomScale = Math.min(MAX_ZOOM, zoomScale * 1.25);
+        updateProjection();
+      });
+
+      document.getElementById("zoomOutBtn").addEventListener("click", () => {
+        focusAnim = null;
+        zoomScale = Math.max(MIN_ZOOM, zoomScale * 0.8);
+        updateProjection();
+      });
+
+      const autoRotateBtn = document.getElementById("autoRotateBtn");
+      function updateAutoRotateBtn() {
+        if (autoRotate) {
+          autoRotateBtn.classList.add("bg-sky-500/20", "text-sky-300");
+          autoRotateBtn.classList.remove("text-slate-400");
+        } else {
+          autoRotateBtn.classList.remove("bg-sky-500/20", "text-sky-300");
+          autoRotateBtn.classList.add("text-slate-400");
+        }
+      }
+
+      autoRotateBtn.addEventListener("click", () => {
+        autoRotate = !autoRotate;
+        updateAutoRotateBtn();
+      });
+
+      document.getElementById("resetViewBtn").addEventListener("click", () => {
+        focusAnim = null;
+        selectedIsoId = null;
+        rotation = [-10, -25, 0];
+        zoomScale = 1.0;
+        autoRotate = true;
+        updateAutoRotateBtn();
+        updateProjection();
+        document.querySelectorAll(".top10-item").forEach((el) => {
+          el.classList.remove("ring-2", "ring-red-400", "bg-red-950/60");
+        });
+      });
+
+      window.addEventListener("resize", resizeCanvas);
+
+      // TopoJSON 地図データの取得
+      async function loadMapData() {
+        loadingOverlay.classList.remove("hidden");
+        errorOverlay.classList.add("hidden");
+        try {
+          const res = await fetch("https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json");
+          if (!res.ok) throw new Error(`HTTPエラー: ${res.status}`);
+          const world = await res.json();
+          const geo = topojson.feature(world, world.objects.countries);
+
+          countries = geo.features.map((f) => {
+            const isoId = normalizeId(f.id);
+            f.isoId = isoId;
+            f.info = COUNTRY_DATA[isoId] || null;
+            return f;
+          });
+
+          bordersMesh = topojson.mesh(world, world.objects.countries, (a, b) => a !== b);
+          resizeCanvas();
+          loadingOverlay.classList.add("hidden");
+          requestAnimationFrame(animate);
+        } catch (err) {
+          console.error(err);
+          loadingOverlay.classList.add("hidden");
+          errorMessage.textContent = `地図データの取得に失敗しました (${err.message})。`;
+          errorOverlay.classList.remove("hidden");
+        }
+      }
+
+      document.getElementById("retryBtn").addEventListener("click", loadMapData);
+      loadMapData();
+    }
+
+    window.addEventListener("DOMContentLoaded", initGlobe);
+  </script>
+</body>
+</html>
